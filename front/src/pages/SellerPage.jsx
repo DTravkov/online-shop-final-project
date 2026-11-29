@@ -239,21 +239,48 @@ export default function SellerPage({ token, onCatalogChanged, showToast }) {
   let rating = 0
 
   if (profile) {
-    storeName = profile.store_name
-    rating = Number(profile.rating).toFixed(1)
+    if (profile.store_name) {
+      storeName = profile.store_name
+    }
+    if (profile.rating !== null && profile.rating !== undefined) {
+      const profileRating = Number(profile.rating)
+      if (Number.isFinite(profileRating)) {
+        rating = profileRating
+      }
+    }
   }
+
+  rating = Number(rating).toFixed(1)
 
   return (
     <section className="workspace-page seller-workspace">
-      <div className="seller-banner">
+      <div className="seller-page-heading">
         <div>
           <p className="eyebrow">{t('ПРОСТРАНСТВО ПРОДАВЦА')}</p>
-          <h1>{storeName}<span>.</span></h1>
-          <p>{t('Ваш магазин — ваши правила. Управляйте товарами и заказами в одном месте.')}</p>
+          <h1>{t('Панель продавца')}</h1>
+          <p>{t('Управляйте ассортиментом, заказами и результатами магазина.')}</p>
         </div>
-        <button className="seller-profile-button" onClick={() => setModalType('profile')}>
-          <Icon name="edit" /> {t("Настроить магазин")}
-        </button>
+        <div className="seller-page-actions">
+          {profile ? <a className="seller-public-link" href={`#/shops/${profile.seller_id}`}><Icon name="arrow" /> {t('Публичная витрина')}</a> : null}
+          <button className="seller-profile-button" onClick={() => setModalType('profile')}>
+            <Icon name="edit" /> {t('Настроить магазин')}
+          </button>
+        </div>
+      </div>
+
+      <div className="seller-banner">
+        <div className="seller-store-avatar">{String(storeName || 'M').slice(0, 1).toUpperCase()}</div>
+        <div className="seller-store-copy">
+          <p className="eyebrow">{t('ВАШ МАГАЗИН')}</p>
+          <h2>{storeName}</h2>
+          <p>{t('Ваш магазин — ваши правила. Управляйте товарами и заказами в одном месте.')}</p>
+          {profile ? <span className="seller-store-id">{t('ID магазина')} · #{profile.seller_id}</span> : null}
+        </div>
+        <div className="seller-banner-rating">
+          <span className="seller-live-dot" /> {t('КАБИНЕТ АКТИВЕН')}
+          <strong>★ {rating}</strong>
+          <small>{t('Рейтинг магазина')}</small>
+        </div>
         <div className="seller-banner-mark">m.</div>
       </div>
 
@@ -266,10 +293,15 @@ export default function SellerPage({ token, onCatalogChanged, showToast }) {
 
       {error ? <div className="inline-error">{error}</div> : null}
 
-      {profile && <a className="shop-back" href={`#/shops/${profile.seller_id}`}>{t('Открыть публичную страницу магазина →')}</a>}
-      <div className="workspace-tabs">
+      <div className="seller-workspace-toolbar">
+        <div>
+          <p className="eyebrow">{t('РАБОЧИЕ ИНСТРУМЕНТЫ')}</p>
+          <h2>{tab === 'products' ? t('Управление товарами') : t('Заказы покупателей')}</h2>
+        </div>
+        <div className="workspace-tabs">
         <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')}>{t('Мои товары')} <span>{products.length}</span></button>
         <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}>{t('Заказы')} <span>{orders.length}</span></button>
+        </div>
       </div>
 
       {tab === 'products' ? (

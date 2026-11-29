@@ -285,6 +285,29 @@ describe('FT-07 login', () => {
 })
 
 // ---------------------------------------------------------------------------
+// FT-07B  Временная ошибка корзины не завершает пользовательскую сессию
+// ---------------------------------------------------------------------------
+describe('FT-07B session survives cart loading error', () => {
+  it('keeps the customer logged in when the cart endpoint is temporarily unavailable', async () => {
+    localStorage.setItem('mint-market-session', JSON.stringify(customerSession))
+    const fetchMock = mockApi({
+      'GET /catalog/products': [headphones],
+      'GET /auth/me': { account_id: 1, email: 'a@test.local', role: 'customer' },
+      'GET /customer/cart': { status: 503, body: { detail: 'Cart temporarily unavailable' } },
+    })
+
+    render(<App />)
+
+    expect(await screen.findByText('Покупатель')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(localStorage.getItem('mint-market-session')).not.toBeNull()
+      expect(calls(fetchMock).some((call) => call.path === '/auth/me')).toBe(true)
+    })
+    expect(screen.getByRole('button', { name: 'Корзина' })).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
 // FT-08  Регистрация: разные поля для покупателя и продавца
 // ---------------------------------------------------------------------------
 describe('FT-08 registration form', () => {
@@ -333,6 +356,8 @@ describe('FT-08 registration form', () => {
       password: 'password123',
     })
     expect(screen.getByText('Продавец', { selector: 'strong' })).toBeInTheDocument()
+    expect(document.querySelector('.app-shell')).toHaveClass('seller-mode')
+    expect(await screen.findByText('Каталог для продавцов')).toBeInTheDocument()
   })
 })
 

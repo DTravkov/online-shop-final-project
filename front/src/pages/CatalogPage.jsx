@@ -159,24 +159,35 @@ export default function CatalogPage(props) {
 
   return (
     <>
-      <section className="hero-section">
-        <div className="hero-copy">
-          <span className="hero-kicker"><span /> {t("МЕСТО, ГДЕ ВСТРЕЧАЮТСЯ НАХОДКИ")}</span>
-          <h1>{t('Хорошие вещи.')}<br /><em>{t('Хорошие люди.')}</em></h1>
-          <p>{t('Открывайте небольшие магазины, находите особенные вещи и поддерживайте продавцов, которым доверяете.')}</p>
-          <a className="hero-link" href="#catalog">{t('Исследовать каталог')} <Icon name="arrow" /></a>
-        </div>
+      {props.role === 'seller' ? (
+        <section className="seller-catalog-intro">
+          <div>
+            <p className="eyebrow">{t('РЕЖИМ ПРОДАВЦА')}</p>
+            <h1>{t('Каталог для продавцов')}</h1>
+            <p>{t('Просматривайте товары других магазинов, сравнивайте предложения и изучайте рынок перед публикацией своих товаров.')}</p>
+          </div>
+          <Button onClick={props.onOpenSeller}><Icon name="grid" /> {t('Открыть кабинет магазина')}</Button>
+        </section>
+      ) : (
+        <section className="hero-section">
+          <div className="hero-copy">
+            <span className="hero-kicker"><span /> {t("МЕСТО, ГДЕ ВСТРЕЧАЮТСЯ НАХОДКИ")}</span>
+            <h1>{t('Хорошие вещи.')}<br /><em>{t('Хорошие люди.')}</em></h1>
+            <p>{t('Открывайте небольшие магазины, находите особенные вещи и поддерживайте продавцов, которым доверяете.')}</p>
+            <a className="hero-link" href="#catalog">{t('Исследовать каталог')} <Icon name="arrow" /></a>
+          </div>
 
-        <div className="hero-art" aria-label={t("Иллюстрация товаров")}>
-          <div className="art-orbit orbit-one" />
-          <div className="art-orbit orbit-two" />
-          <div className="art-card art-card-back"><span>{t('МАЛЕНЬКИЕ БРЕНДЫ')}</span><b>{t("Большие возможности.")}</b><i>✳</i></div>
-          <div className="art-card art-card-front"><div className="art-product-symbol">✧</div><span>{t('РЕДКАЯ НАХОДКА')}</span><strong>{t("Выбрано с заботой.")}</strong><small>mint selection / 2026</small></div>
-          <span className="art-sticker">shop<br />local <b>↗</b></span>
-          <span className="art-sparkle sparkle-one">✳</span>
-          <span className="art-sparkle sparkle-two">✧</span>
-        </div>
-      </section>
+          <div className="hero-art" aria-label={t("Иллюстрация товаров")}>
+            <div className="art-orbit orbit-one" />
+            <div className="art-orbit orbit-two" />
+            <div className="art-card art-card-back"><span>{t('МАЛЕНЬКИЕ БРЕНДЫ')}</span><b>{t("Большие возможности.")}</b><i>✳</i></div>
+            <div className="art-card art-card-front"><div className="art-product-symbol">✧</div><span>{t('РЕДКАЯ НАХОДКА')}</span><strong>{t("Выбрано с заботой.")}</strong><small>mint selection / 2026</small></div>
+            <span className="art-sticker">shop<br />local <b>↗</b></span>
+            <span className="art-sparkle sparkle-one">✳</span>
+            <span className="art-sparkle sparkle-two">✧</span>
+          </div>
+        </section>
+      )}
 
       <section className="catalog-section" id="catalog">
         <div className="section-heading">

@@ -150,21 +150,29 @@ export default function App() {
     let pageIsOpen = true
 
     async function checkSession() {
+      // Только ошибка проверки токена означает, что пользователь вышел из аккаунта.
       try {
         await apiGet('/auth/me', session.access_token)
-
-        if (session.role === 'customer') {
-          const cart = await apiGet('/customer/cart', session.access_token)
-
-          if (pageIsOpen) {
-            setCartCount(cart.total_quantity)
-          }
-        }
       } catch (error) {
         if (pageIsOpen) {
           setSession(null)
           saveSession(null)
           setPage('catalog')
+        }
+        return
+      }
+
+      // Ошибка загрузки корзины не должна разлогинивать покупателя.
+      if (session.role === 'customer') {
+        try {
+          const cart = await apiGet('/customer/cart', session.access_token)
+          if (pageIsOpen) {
+            setCartCount(cart.total_quantity)
+          }
+        } catch (error) {
+          if (pageIsOpen) {
+            setCartCount(0)
+          }
         }
       }
     }
@@ -352,7 +360,7 @@ export default function App() {
   if (session) navItems.push({ id: 'wallet', label: t('Баланс') })
 
   return (
-    <div className="app-shell">
+    <div className={role === 'seller' ? 'app-shell seller-mode' : 'app-shell'}>
       <div className="announcement">
         <span>{t('Место для уникальных находок')}</span>
         <span className="announcement-dot" />
@@ -419,7 +427,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main-content">
+      <main className={role === 'seller' ? 'main-content seller-main-content' : 'main-content'}>
         {page === 'catalog' ? (
           <CatalogPage
             products={products}
@@ -438,6 +446,8 @@ export default function App() {
             onOpen={openProduct}
             onAdd={addToCart}
             busyProduct={busyProduct}
+            role={role}
+            onOpenSeller={() => navigate('seller')}
           />
         ) : null}
 
