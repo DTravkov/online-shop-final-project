@@ -1,7 +1,11 @@
+from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.schemas.order import FulfillmentStatus, OrderStatus, PaymentStatus
 
 
 class TelegramStatus(BaseModel):
@@ -30,12 +34,53 @@ class TelegramChatUpdate(BaseModel):
     chat_id: Annotated[str, Field(pattern=r"^[1-9][0-9]{0,15}$")]
 
 
+class TelegramOrderItem(BaseModel):
+    product_name: str
+    store_name: str
+    quantity: int
+    unit_price: Decimal
+    subtotal: Decimal
+
+
+class TelegramSellerProgress(BaseModel):
+    store_name: str
+    status: FulfillmentStatus
+
+
+class TelegramOrderDetails(BaseModel):
+    """What the recipient already sees about the order on the website, read at delivery time."""
+
+    audience: Literal["customer", "seller"]
+    order_date: datetime
+    order_status: OrderStatus
+    payment_status: PaymentStatus
+    delivery_address: str | None
+    # The whole order for a customer; only the seller's own items for a seller.
+    total_amount: Decimal
+    items: list[TelegramOrderItem]
+    # Customer messages: progress of each seller in the order.
+    sellers: list[TelegramSellerProgress] = []
+    # Seller messages: the buyer and this seller's own fulfillment status.
+    customer_name: str | None = None
+    seller_status: FulfillmentStatus | None = None
+
+
+class TelegramAccountDetails(BaseModel):
+    role: Literal["customer", "seller"]
+    email: str
+    # Customer full name or seller store name.
+    name: str
+
+
 class TelegramJob(BaseModel):
     notification_id: int
     lease_id: UUID
     chat_id: str
     order_id: int
     event: str
+    # Optional so that older bots and queued jobs without details keep working.
+    order: TelegramOrderDetails | None = None
+    account: TelegramAccountDetails | None = None
 
 
 class TelegramDeliveryResult(BaseModel):
