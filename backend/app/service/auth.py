@@ -6,6 +6,7 @@ import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.security import (
@@ -149,6 +150,45 @@ async def ensure_admin_account(engine: AsyncEngine, email: str, password: str) -
                 await accounts.create({"email": email, "password_hash": password_hash, "role": "admin"})
         except RecordConflict:
             pass  # Another worker created it first.
+
+
+async def ensure_test_seller(engine: AsyncEngine, email: str, password: str) -> None:
+    """Create the configured test seller and login account if they are missing."""
+    data = SellerRegister(
+        email=email,
+        password=password,
+        store_name="Test Store",
+        phone="+10000000000",
+    )
+    password_hash = await asyncio.to_thread(hash_password, data.password)
+
+    async with AsyncSession(engine, expire_on_commit=False) as session:
+        accounts = AccountRepository(session)
+        sellers = SellerRepository(session)
+        async with session.begin():
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('mint_market_test_seller'))")
+            )
+            account = await accounts.get_by_email(data.email)
+            if account is not None:
+                if account.role != "seller" or account.seller_id is None:
+                    raise RuntimeError(
+                        "TEST_SELLER_EMAIL is already used by a non-seller account."
+                    )
+                return
+
+            seller = await sellers.create({
+                "store_name": data.store_name,
+                "email": data.email,
+                "phone": data.phone,
+                "rating": NEW_SELLER_RATING,
+            })
+            await accounts.create({
+                "email": data.email,
+                "password_hash": password_hash,
+                "role": "seller",
+                "seller_id": seller.seller_id,
+            })
 
 
 # --- Authentication dependencies -------------------------------------------------

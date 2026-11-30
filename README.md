@@ -46,6 +46,9 @@ published ports. Replace the development JWT secret and credentials before
 exposing the app. The default administrator is `admin@shop.local` / `admin12345`.
 Startup creates it only if that email is unused; changing the password setting
 does not update an existing account.
+Set both `TEST_SELLER_EMAIL` and `TEST_SELLER_PASSWORD` in `.env` to seed a
+login-capable seller account on startup. The account has a `Test Store` profile;
+startup does not change its password if the account already exists.
 
 The backend reads process environment variables, not `.env` directly. Compose
 passes database/Redis URLs, JWT secret, and administrator settings to the API.
@@ -67,6 +70,7 @@ databases and secrets for production and preview deployments.
 | `REDIS_URL` | Redis connection URI reachable from Vercel. Use `rediss://` when your provider requires TLS. |
 | `JWT_SECRET` | A unique, randomly generated signing secret. |
 | `ADMIN_EMAIL` and `ADMIN_PASSWORD` | Optional credentials for creating an administrator on first startup. |
+| `TEST_SELLER_EMAIL` and `TEST_SELLER_PASSWORD` | Optional credentials for creating a login-capable seller on first startup. |
 
 After deployment, open `/` for the storefront, `/api/docs` for Swagger, and
 `/api/health` to check PostgreSQL and Redis connectivity.

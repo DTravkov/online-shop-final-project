@@ -1,4 +1,17 @@
-from conftest import add_product, login_admin, register_customer, register_seller
+import asyncio
+
+from conftest import (
+    TEST_DATABASE_URL,
+    add_product,
+    login_admin,
+    register_customer,
+    register_seller,
+)
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+TEST_SELLER_EMAIL = "test-seller@test.local"
+TEST_SELLER_PASSWORD = "test-seller-password"
 
 
 def test_customer_registration_login_and_me(api):
@@ -81,6 +94,36 @@ def test_raw_crud_is_admin_only(api):
     assert [customer["customer_id"] for customer in admin.get("/customers").json()] == [buyer.customer_id]
     # The independent example resource stays public.
     assert api.get("/users").status_code == 200
+
+
+def test_startup_creates_test_seller_that_can_log_in(api):
+    from app.core.db import create_engine
+    from app.models.seller import Seller
+    from app.service.auth import ensure_test_seller
+
+    async def ensure_twice():
+        engine = create_engine(TEST_DATABASE_URL)
+        try:
+            await ensure_test_seller(engine, TEST_SELLER_EMAIL, TEST_SELLER_PASSWORD)
+            await ensure_test_seller(engine, TEST_SELLER_EMAIL, TEST_SELLER_PASSWORD)
+            async with AsyncSession(engine) as session:
+                return await session.scalar(select(func.count()).select_from(Seller))
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(ensure_twice()) == 1
+
+    response = api.post(
+        "/auth/login",
+        json={"email": TEST_SELLER_EMAIL, "password": TEST_SELLER_PASSWORD},
+    )
+    assert response.status_code == 200
+    assert response.json()["role"] == "seller"
+    assert response.json()["seller_id"] is not None
+    headers = {"Authorization": f"Bearer {response.json()['access_token']}"}
+    profile = api.get("/seller/profile", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["store_name"] == "Test Store"
 
 
 def test_admin_deleting_a_profile_removes_its_account(api):

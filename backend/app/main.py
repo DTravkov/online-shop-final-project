@@ -29,6 +29,8 @@ from app.core.config import (
     JWT_SECRET,
     ON_VERCEL,
     REDIS_URL,
+    TEST_SELLER_EMAIL,
+    TEST_SELLER_PASSWORD,
 )
 from app.core.db import Base, create_engine
 from app.core.telegram import TelegramSettings
@@ -40,7 +42,7 @@ from app.exceptions import (
     RecordNotFound,
     UserNotFound,
 )
-from app.service.auth import ensure_admin_account, require_admin
+from app.service.auth import ensure_admin_account, ensure_test_seller, require_admin
 
 
 @asynccontextmanager
@@ -51,6 +53,8 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Set DATABASE_URL and REDIS_URL in the Vercel environment.")
         if not JWT_SECRET or JWT_SECRET == DEV_JWT_SECRET:
             raise RuntimeError("Set JWT_SECRET to a unique secret in the Vercel environment.")
+    if bool(TEST_SELLER_EMAIL) != bool(TEST_SELLER_PASSWORD):
+        raise RuntimeError("Set both TEST_SELLER_EMAIL and TEST_SELLER_PASSWORD.")
 
     engine = create_engine(DATABASE_URL)
     try:
@@ -63,6 +67,8 @@ async def lifespan(app: FastAPI):
             await connection.run_sync(Base.metadata.create_all)
         if ADMIN_EMAIL and ADMIN_PASSWORD:
             await ensure_admin_account(engine, ADMIN_EMAIL, ADMIN_PASSWORD)
+        if TEST_SELLER_EMAIL and TEST_SELLER_PASSWORD:
+            await ensure_test_seller(engine, TEST_SELLER_EMAIL, TEST_SELLER_PASSWORD)
         async with Redis.from_url(REDIS_URL) as redis:
             app.state.db = engine
             app.state.redis = redis
