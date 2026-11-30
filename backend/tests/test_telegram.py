@@ -311,3 +311,118 @@ def test_bot_can_reclaim_a_job_and_stale_results_cannot_ack_it(telegram_api, mon
     assert next_job["notification_id"] != new_job["notification_id"]
     _report(api, next_job)
     assert _claim(api) is None
+
+
+def test_link_confirmation_names_the_linked_account(telegram_api):
+    api = telegram_api
+    buyer = register_customer(api)
+    seller = register_seller(api, store_name="Mint & <Co>")
+    _link(api, buyer, 10001, acknowledge=False)
+    _link(api, seller, 10002, acknowledge=False)
+
+    job = _claim(api)
+    assert (job["event"], job["order"]) == ("link_success", None)
+    assert job["account"] == {"role": "customer", "email": "buyer@test.local", "name": "Aigerim Buyer"}
+    _report(api, job)
+    job = _claim(api)
+    assert job["account"] == {"role": "seller", "email": "store@test.local", "name": "Mint & <Co>"}
+    _report(api, job)
+
+
+def test_order_notifications_carry_the_recipients_view_of_the_order(telegram_api):
+    api = telegram_api
+    buyer = register_customer(api)
+    alpha = register_seller(api, email="alpha@test.local", store_name="Alpha")
+    beta = register_seller(api, email="beta@test.local", store_name="Beta")
+    for index, actor in enumerate([buyer, alpha, beta]):
+        _link(api, actor, 10001 + index)
+    phone = add_product(alpha, name="Phone", price="100000.00")
+    cable = add_product(beta, name="Cable <USB-C> & charger", price="1999.99")
+    buyer.post("/customer/cart/items", json={"product_id": phone["product_id"]})
+    buyer.post("/customer/cart/items", json={"product_id": cable["product_id"], "quantity": 2})
+    order_id = buyer.post("/customer/orders", json={"delivery_address": "Astana, Kabanbay 7"}).json()["order_id"]
+
+    by_chat = {}
+    for _ in range(2):
+        job = _claim(api)
+        by_chat[job["chat_id"]] = job
+        _report(api, job)
+    alpha_view, beta_view = by_chat["10002"]["order"], by_chat["10003"]["order"]
+    assert alpha_view["audience"] == "seller"
+    assert [(item["product_name"], item["quantity"], item["subtotal"]) for item in alpha_view["items"]] == [
+        ("Phone", 1, "100000.00"),
+    ]
+    assert alpha_view["total_amount"] == "100000.00"
+    assert (alpha_view["customer_name"], alpha_view["delivery_address"]) == ("Aigerim Buyer", "Astana, Kabanbay 7")
+    assert (alpha_view["order_status"], alpha_view["payment_status"], alpha_view["seller_status"]) == (
+        "new", "pending", "new",
+    )
+    assert alpha_view["sellers"] == []
+    # Each seller sees only its own items and share.
+    assert [(item["product_name"], item["subtotal"]) for item in beta_view["items"]] == [
+        ("Cable <USB-C> & charger", "3999.98"),
+    ]
+    assert beta_view["total_amount"] == "3999.98"
+
+    deposit(buyer)
+    assert buyer.post(f"/customer/orders/{order_id}/pay").status_code == 200
+    job = _claim(api)
+    paid = job["order"]
+    assert (job["event"], job["account"], paid["audience"]) == ("paid", None, "customer")
+    assert (paid["total_amount"], paid["payment_status"], paid["customer_name"]) == ("103999.98", "paid", None)
+    assert [(item["store_name"], item["product_name"], item["unit_price"]) for item in paid["items"]] == [
+        ("Alpha", "Phone", "100000.00"), ("Beta", "Cable <USB-C> & charger", "1999.99"),
+    ]
+    assert paid["sellers"] == [{"store_name": "Alpha", "status": "new"}, {"store_name": "Beta", "status": "new"}]
+    _report(api, job)
+
+    assert alpha.patch(f"/seller/orders/{order_id}/status", json={"order_status": "shipped"}).status_code == 200
+    job = _claim(api)
+    assert job["event"] == "partially_shipped"
+    assert job["order"]["order_status"] == "partially_shipped"
+    assert job["order"]["sellers"] == [
+        {"store_name": "Alpha", "status": "shipped"}, {"store_name": "Beta", "status": "new"},
+    ]
+    _report(api, job)
+
+    # Delivered late: a status the order has already left goes out without details,
+    # and the job for the current status carries them.
+    assert beta.patch(f"/seller/orders/{order_id}/status", json={"order_status": "delivered"}).status_code == 200
+    assert alpha.patch(f"/seller/orders/{order_id}/status", json={"order_status": "delivered"}).status_code == 200
+    job = _claim(api)
+    assert (job["event"], job["order"]) == ("partially_delivered", None)
+    _report(api, job)
+    job = _claim(api)
+    assert job["event"] == "delivered"
+    assert job["order"]["order_status"] == "delivered"
+    assert job["order"]["sellers"] == [
+        {"store_name": "Alpha", "status": "delivered"}, {"store_name": "Beta", "status": "delivered"},
+    ]
+    _report(api, job)
+
+
+def test_details_are_withheld_once_the_chat_is_unlinked_or_reused(telegram_api):
+    api = telegram_api
+    buyer = register_customer(api)
+    alpha = register_seller(api, email="alpha@test.local", store_name="Alpha")
+    beta = register_seller(api, email="beta@test.local", store_name="Beta")
+    _link(api, alpha, 10001, acknowledge=False)
+    for seller in (alpha, beta):
+        product = add_product(seller)
+        buyer.post("/customer/cart/items", json={"product_id": product["product_id"]})
+    assert buyer.post("/customer/orders").status_code == 201
+
+    # Alpha leaves and Beta, another seller in the same order, takes over the chat before delivery.
+    assert alpha.delete(LINK_PATH).status_code == 204
+    _link(api, beta, 10001, acknowledge=False)
+    expected = [
+        ("link_success", None, None),        # Alpha's confirmation must not name Beta's account.
+        ("seller_new_order", None, None),    # Alpha's order message must not show Beta's items.
+        ("unlink_success", None, None),
+        ("link_success", None, {"role": "seller", "email": "beta@test.local", "name": "Beta"}),
+    ]
+    for event, order, account in expected:
+        job = _claim(api)
+        assert (job["event"], job["order"], job["account"]) == (event, order, account)
+        _report(api, job)
+    assert _claim(api) is None

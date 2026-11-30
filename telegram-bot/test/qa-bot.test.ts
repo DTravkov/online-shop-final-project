@@ -10,7 +10,7 @@ import { afterEach, mock, test } from 'node:test'
 import { ApiError, Backend, Telegram, type Job } from '../src/api.js'
 import { decodeBotKey, encryptRedemption } from '../src/crypto.js'
 import { deliveryFailure, notificationText } from '../src/notifications.js'
-import { BOT_KEY_BYTES, BOT_TOKEN, SERVICE_TOKEN, decryptEnvelope, startBot } from './telegram-bot-tests/telegram-bot/test/helpers/run-bot.js'
+import { BOT_KEY_BYTES, BOT_TOKEN, SERVICE_TOKEN, decryptEnvelope, startBot } from './helpers/run-bot.js'
 
 afterEach(() => mock.restoreAll())
 
@@ -341,7 +341,7 @@ for (const item of deliveryCases) {
       const sent = bot.telegram('sendMessage')
       assert.equal(sent.length, item.sends)
       if (item.sends) {
-        assert.deepEqual(sent[0].body, { chat_id: '4242', text: 'Mint Market · Заказ №42 отправлен.' })
+        assert.deepEqual(sent[0].body, { chat_id: '4242', text: 'Mint Market · Заказ №42 отправлен.', parse_mode: 'HTML' })
       }
 
       const report = bot.backend('/telegram/bot/jobs/7/result')[0]

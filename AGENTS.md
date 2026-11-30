@@ -150,6 +150,15 @@ foreign key. Unlinking stops future order notifications but preserves queued job
 including the unlink confirmation. Delivery and retries stay ordered per chat ID,
 even if that chat is later linked again.
 The bot holds the Telegram API token and communicates with FastAPI over HTTP.
+Notification rows store only the chat, order, and event. When the bot claims a
+job, `service/telegram_details.py` adds optional `order`/`account` details read
+from current data, limited to what the recipient sees on the website. Details are
+sent only while the chat still belongs to the account the job was queued for (no
+later `unlink_success` for that chat), the account is a party to the order, and,
+for status events, the order still has that status. Otherwise the bot sends the
+short text. Keep both fields optional so FastAPI and the bot deploy independently.
+The bot formats details in `src/notifications.ts` as Telegram HTML; escape every
+value from the backend. Do not add notification columns for message content.
 
 Use relative `/api/...` URLs. Vite strips `/api` and proxies to `API_PROXY_TARGET`
 (default `http://localhost:8000`, Compose `http://api:8000`). The server listens
@@ -182,8 +191,10 @@ the fixture drops all tables before each test. Without it, database tests skip.
 
 Frontend checks: `npm ci`, then `npm run build`; `npm run dev` starts development.
 Local Node must be 20.19+ or 22.12+. Use `npm.cmd` on PowerShell when needed.
-Bot checks run `npm ci` and `npm test` from `telegram-bot/`. Set `TEST_REDIS_URL`
-alongside `TEST_DATABASE_URL` to run the Telegram integration tests.
+Bot checks run `npm ci` and `npm test` from `telegram-bot/`. Bot tests live in
+`telegram-bot/test/*.test.ts`; `test/helpers/` starts the real bot with a fake
+network. Set `TEST_REDIS_URL` alongside `TEST_DATABASE_URL` to run the Telegram
+integration tests.
 CI runs Ruff, PostgreSQL and Redis tests, frontend build, bot checks, and Docker image builds.
 
 Before changing a resource, read its corresponding layers and tests. Keep changes

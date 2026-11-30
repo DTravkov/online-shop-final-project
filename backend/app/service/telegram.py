@@ -15,6 +15,7 @@ from app.repository.account import AccountRepository, get_account_repository
 from app.repository.telegram import TelegramRepository, get_telegram_repository
 from app.schemas.auth import CurrentAccount
 from app.schemas.telegram import TelegramChatUpdate, TelegramDeliveryResult, TelegramJob, TelegramStatus
+from app.service.telegram_details import TelegramDetailsService, get_telegram_details_service
 
 LINK_TTL = 300
 KEY_PREFIX = "mint-market:telegram:v1:"
@@ -40,11 +41,13 @@ def attempt_key(reference: bytes) -> str:
 class TelegramService:
     def __init__(
         self, links: TelegramRepository, accounts: AccountRepository, redis: Redis, settings: TelegramSettings | None,
+        details: TelegramDetailsService,
     ):
         self.tg_repo = links
         self.accounts = accounts
         self.redis = redis
         self.settings = settings
+        self.details = details
 
     async def _lock_account(self, account_id: int, role: str) -> None:
         if role not in {"customer", "seller"}:
@@ -149,9 +152,14 @@ class TelegramService:
             job = await self.tg_repo.claim(datetime.now(UTC))
             if job is None:
                 return None
+            try:
+                order, account = await self.details.for_job(job)
+            except ValidationError:
+                # Unexpected data must not stall the queue; the bot then sends the short text.
+                order, account = None, None
             return TelegramJob(
                 notification_id=job.notification_id, chat_id=str(job.chat_id), lease_id=job.lease_id,
-                order_id=job.order_id, event=job.event,
+                order_id=job.order_id, event=job.event, order=order, account=account,
             )
 
     async def report(self, notification_id: int, result: TelegramDeliveryResult) -> None:
@@ -173,5 +181,6 @@ def get_telegram_service(
     request: Request,
     links: Annotated[TelegramRepository, Depends(get_telegram_repository)],
     accounts: Annotated[AccountRepository, Depends(get_account_repository)],
+    details: Annotated[TelegramDetailsService, Depends(get_telegram_details_service)],
 ) -> TelegramService:
-    return TelegramService(links, accounts, request.app.state.redis, request.app.state.telegram)
+    return TelegramService(links, accounts, request.app.state.redis, request.app.state.telegram, details)

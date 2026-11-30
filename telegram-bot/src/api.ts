@@ -3,12 +3,44 @@ export interface Update {
   message?: { chat: { id: number, type: string }, text?: string }
 }
 
+// Money values arrive as decimal strings, for example "1999.99".
+export interface OrderItem {
+  product_name: string
+  store_name: string
+  quantity: number
+  unit_price: string
+  subtotal: string
+}
+
+export interface OrderDetails {
+  audience: 'customer' | 'seller'
+  order_date: string
+  order_status: string
+  payment_status: string
+  delivery_address: string | null
+  // Whole order for a customer; only the seller's own items for a seller.
+  total_amount: string
+  items: OrderItem[]
+  sellers?: Array<{ store_name: string, status: string }>
+  customer_name?: string | null
+  seller_status?: string | null
+}
+
+export interface AccountDetails {
+  role: 'customer' | 'seller'
+  email: string
+  name: string
+}
+
 export interface Job {
   notification_id: number
   lease_id: string
   chat_id: string
   order_id: number
   event: string
+  // Missing when the backend is older or the chat no longer belongs to the recipient.
+  order?: OrderDetails | null
+  account?: AccountDetails | null
 }
 
 export interface DeliveryResult {
@@ -57,8 +89,8 @@ export class Telegram {
     return this.post('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] }, 40_000)
   }
 
-  async send(chatId: string | number, text: string): Promise<void> {
-    await this.post('sendMessage', { chat_id: chatId, text }, 10_000)
+  async send(chatId: string | number, text: string, html = false): Promise<void> {
+    await this.post('sendMessage', { chat_id: chatId, text, ...(html ? { parse_mode: 'HTML' } : {}) }, 10_000)
   }
 
   private async post<T>(method: string, body: object, timeout: number): Promise<T> {

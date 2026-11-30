@@ -80,7 +80,7 @@ async function deliverNotifications(): Promise<void> {
       }
       let result: DeliveryResult
       try {
-        await telegram.send(job.chat_id, notificationText(job))
+        await telegram.send(job.chat_id, notificationText(job), true)
         result = { outcome: 'sent' }
       } catch (error) {
         result = deliveryFailure(error)

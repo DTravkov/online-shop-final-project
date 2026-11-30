@@ -91,6 +91,26 @@ class TelegramRepository:
         await self.db.flush()
         return job
 
+    async def original_recipient(self, job: TelegramNotification) -> Account | None:
+        """The account the job was queued for, if that account is still linked to the job's chat.
+
+        Unlinking queues an `unlink_success` job for the same chat after every job already queued
+        there, and jobs are delivered in order per chat. A later `unlink_success` therefore means
+        the link that existed at enqueue time is gone, even if the chat has been linked again since.
+        """
+        later = aliased(TelegramNotification)
+        # Later jobs for this chat cannot finish before this one, so the pending-chat index applies.
+        unlinked_since = select(later.notification_id).where(
+            later.chat_id == job.chat_id,
+            later.notification_id > job.notification_id,
+            later.finished_at.is_(None),
+            later.event == "unlink_success",
+        ).exists()
+        return await self.db.scalar(
+            select(Account).join(TelegramLink, TelegramLink.account_id == Account.account_id)
+            .where(TelegramLink.chat_id == job.chat_id, ~unlinked_since)
+        )
+
     async def report(self, notification_id: int, result: TelegramDeliveryResult, now: datetime) -> None:
         job = await self.db.scalar(
             select(TelegramNotification).where(

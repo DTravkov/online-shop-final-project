@@ -114,6 +114,25 @@ orders awaiting payment. Customers get a message when the overall delivery
 status changes, including partial progress and cancellation. FastAPI commits
 jobs with the order change and the bot retries temporary delivery failures.
 
+Messages show the same order data the recipient sees on the website, read when
+the bot claims the job; nothing extra is stored and the tables are unchanged:
+
+| Recipient | Message contains |
+| --- | --- |
+| Seller, new order | Order date, own items with quantities and subtotals, own total, payment status, buyer name, delivery address, and a reminder to mark shipment (or a warning if the buyer has already cancelled). |
+| Customer, payment | Amount charged from the balance, all items with their shops, delivery address. |
+| Customer, delivery status | Status of each shop's part (when there are several), all items, total, payment status, delivery address; after a paid delivery, a reminder to review the shop. |
+| Customer, cancellation | Refunded amount, or a note that nothing was charged, and the items. |
+| Link confirmation | The linked account: customer name or store name, and email. |
+
+A message falls back to the short form ("Mint Market · Заказ №42 отправлен.")
+when the chat no longer belongs to the account the job was queued for, when a
+later status change has already overtaken a delivery status, or when an older
+backend sends no details. The bot sends notifications with Telegram HTML
+formatting, escapes all marketplace text, shows at most 10 items, and formats
+amounts in tenge with dates in the Asia/Almaty time zone. FastAPI and the bot
+can be deployed in either order: each side accepts the other's previous version.
+
 ## Using the marketplace
 
 Browse products without signing in. Click a shop name on a product or order to
