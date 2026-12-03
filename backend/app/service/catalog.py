@@ -49,7 +49,6 @@ class CatalogService:
         }
         cached, revision = await read_catalog_cache(self.redis, cache_params)
         if cached is not None:
-            print("hit")
             return cached
         rows = await self.products.search_catalog(search, seller_id, in_stock_only, sort, offset, limit)
         products = [CatalogProduct(**_catalog_fields(product, seller)) for product, seller in rows]
