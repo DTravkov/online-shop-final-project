@@ -1,12 +1,14 @@
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
+from redis.asyncio import Redis
 
 from app.exceptions import RecordNotFound
 from app.models.product import Product
 from app.models.seller import Seller
 from app.repository.product import CatalogSort, ProductRepository, get_product_repository
 from app.schemas.product import CatalogProduct, ProductCard, ProductOffer
+from app.utils.catalog_cache import read_catalog_cache, write_catalog_cache
 
 
 def _catalog_fields(product: Product, seller: Seller) -> dict:
@@ -23,8 +25,9 @@ def _catalog_fields(product: Product, seller: Seller) -> dict:
 
 
 class CatalogService:
-    def __init__(self, products: ProductRepository):
+    def __init__(self, products: ProductRepository, redis: Redis):
         self.products = products
+        self.redis = redis
 
     async def list_products(
         self,
@@ -36,8 +39,22 @@ class CatalogService:
         limit: int,
     ) -> list[CatalogProduct]:
         search = search.strip() if search else None
+        cache_params = {
+            "search": search,
+            "seller_id": seller_id,
+            "in_stock_only": in_stock_only,
+            "sort": sort,
+            "offset": offset,
+            "limit": limit,
+        }
+        cached, revision = await read_catalog_cache(self.redis, cache_params)
+        if cached is not None:
+            print("hit")
+            return cached
         rows = await self.products.search_catalog(search, seller_id, in_stock_only, sort, offset, limit)
-        return [CatalogProduct(**_catalog_fields(product, seller)) for product, seller in rows]
+        products = [CatalogProduct(**_catalog_fields(product, seller)) for product, seller in rows]
+        await write_catalog_cache(self.redis, cache_params, products, revision)
+        return products
 
     async def get_product_card(self, product_id: int) -> ProductCard:
         row = await self.products.get_with_seller(product_id)
@@ -59,6 +76,7 @@ class CatalogService:
 
 
 def get_catalog_service(
+    request: Request,
     products: Annotated[ProductRepository, Depends(get_product_repository)],
 ) -> CatalogService:
-    return CatalogService(products)
+    return CatalogService(products, request.app.state.redis)

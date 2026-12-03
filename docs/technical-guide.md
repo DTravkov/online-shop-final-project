@@ -196,7 +196,10 @@ lock the parent order, and review writes lock the shop before updating its ratin
 Wallet transfers lock all participating accounts by ID; ledger entries preserve
 original payouts for refunds. PostgreSQL stores accounts and balances, profiles,
 products, carts, orders, fulfillments, reviews, and wallet transactions. Redis
-currently only participates in `/health`.
+backs short-lived Telegram link attempts and a 30-second cache for public catalog
+list queries. Product, seller, and order transaction commits advance the catalog
+cache revision so listing changes, inventory changes, and rating updates are visible
+on the next request.
 
 ## Database changes
 

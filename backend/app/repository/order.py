@@ -5,7 +5,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,11 +15,13 @@ from app.core.db import get_db
 from app.exceptions import RecordConflict
 from app.models.fulfillment import Fulfillment
 from app.models.order import Order
+from app.utils.catalog_cache import invalidate_catalog_cache
 
 
 class OrderRepository:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, redis: Redis | None = None):
         self.db = db
+        self.redis = redis
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[None]:
@@ -27,6 +30,8 @@ class OrderRepository:
                 yield
         except IntegrityError as exc:
             raise RecordConflict("Order conflicts with related records.") from exc
+        else:
+            await invalidate_catalog_cache(self.redis)
 
     async def list(self, offset: int, limit: int) -> list[Order]:
         result = await self.db.scalars(
@@ -89,5 +94,7 @@ class OrderRepository:
 
 
 
-def get_order_repository(db: Annotated[AsyncSession, Depends(get_db)]) -> OrderRepository:
-    return OrderRepository(db)
+def get_order_repository(
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)]
+) -> OrderRepository:
+    return OrderRepository(db, request.app.state.redis)

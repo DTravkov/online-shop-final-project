@@ -29,7 +29,9 @@ def test_seller_manages_own_products(api):
 def test_withdrawn_product_leaves_catalog_and_carts(api):
     seller = register_seller(api)
     buyer = register_customer(api)
+    assert api.get("/catalog/products").json() == []
     product = add_product(seller, name="Kettle", stock=5)
+    assert [item["product_id"] for item in api.get("/catalog/products").json()] == [product["product_id"]]
     buyer.post("/customer/cart/items", json={"product_id": product["product_id"], "quantity": 2})
 
     assert seller.delete(f"/seller/products/{product['product_id']}").status_code == 204

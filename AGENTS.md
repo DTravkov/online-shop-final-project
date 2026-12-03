@@ -8,8 +8,8 @@ Sellers manage their listings and fulfill their own part of each order.
 Administrators use protected APIs for table management, payments, and analytics.
 Payments use internal balances with free testing deposits; no bank is connected.
 PostgreSQL stores application data and the Telegram outbox. Redis supports
-health checks and short-lived Telegram linking attempts. Keep improvements outside
-the requested scope as proposals.
+health checks, short-lived Telegram linking attempts, and a versioned cache for
+public catalog listings. Keep improvements outside the requested scope as proposals.
 
 ## Where things live
 

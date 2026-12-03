@@ -2,7 +2,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,11 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
 from app.exceptions import RecordConflict
 from app.models.seller import Seller
+from app.utils.catalog_cache import invalidate_catalog_cache
 
 
 class SellerRepository:
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, redis: Redis | None = None):
         self.db = db
+        self.redis = redis
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[None]:
@@ -23,6 +26,8 @@ class SellerRepository:
                 yield
         except IntegrityError as exc:
             raise RecordConflict("Seller conflicts with related records.") from exc
+        else:
+            await invalidate_catalog_cache(self.redis)
 
     async def list(self, offset: int, limit: int) -> list[Seller]:
         result = await self.db.scalars(
@@ -55,5 +60,7 @@ class SellerRepository:
         await self.db.flush()
 
 
-def get_seller_repository(db: Annotated[AsyncSession, Depends(get_db)]) -> SellerRepository:
-    return SellerRepository(db)
+def get_seller_repository(
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)]
+) -> SellerRepository:
+    return SellerRepository(db, request.app.state.redis)

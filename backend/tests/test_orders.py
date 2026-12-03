@@ -45,6 +45,8 @@ def test_cart_from_several_sellers(api):
 
 def test_checkout_creates_one_order_and_reserves_stock(api):
     alpha, beta, buyer, phone, cable = _two_seller_cart(api)
+    catalog = api.get("/catalog/products").json()
+    assert next(item for item in catalog if item["product_id"] == phone["product_id"])["stock_quantity"] == 5
 
     response = buyer.post("/customer/orders", json={"payment_status": "paid"})
     assert response.status_code == 201, response.text
@@ -61,6 +63,8 @@ def test_checkout_creates_one_order_and_reserves_stock(api):
 
     assert _stock(api, phone["product_id"]) == 4
     assert _stock(api, cable["product_id"]) == 8
+    catalog = api.get("/catalog/products").json()
+    assert next(item for item in catalog if item["product_id"] == phone["product_id"])["stock_quantity"] == 4
     assert buyer.get("/customer/cart").json()["items"] == []
 
     # Later price changes do not touch the placed order.
