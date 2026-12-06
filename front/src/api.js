@@ -10,7 +10,10 @@ async function sendRequest(path, method, data, token) {
   }
 
   // Если отправляем данные, указываем формат JSON.
-  if (data !== null) {
+  // Файлы (FormData) браузер отправляет сам, вместе с нужным заголовком.
+  if (data instanceof FormData) {
+    options.body = data
+  } else if (data !== null) {
     if (data !== undefined) {
       options.headers['Content-Type'] = 'application/json'
       options.body = JSON.stringify(data)
@@ -87,6 +90,22 @@ export function apiPatch(path, data, token) {
 // Удалить запись.
 export function apiDelete(path, token) {
   return sendRequest(path, 'DELETE', null, token)
+}
+
+// Загрузить файл (например, фото товара) как multipart/form-data в поле file.
+export function apiUpload(path, file, token) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return sendRequest(path, 'POST', formData, token)
+}
+
+// Адрес файла, который отдаёт Backend (например, /catalog/images/7), для тега <img>.
+export function apiFileUrl(path) {
+  if (typeof path !== 'string' || path === '') return ''
+  if (path.startsWith('/') && !path.startsWith('/api/') && !path.startsWith('//')) {
+    return API_URL + path
+  }
+  return path
 }
 
 // Преобразовать цену в тенге.

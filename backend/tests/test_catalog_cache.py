@@ -40,16 +40,29 @@ class FakeProducts:
         return [(product, seller)]
 
 
+class FakeImages:
+    def __init__(self):
+        self.query_count = 0
+
+    async def ids_by_product(self, product_ids):
+        self.query_count += 1
+        return {1: [7]}
+
+
 def test_catalog_cache_avoids_queries_and_refreshes_after_invalidation():
     async def run():
         redis = FakeRedis()
         repository = FakeProducts()
-        service = CatalogService(repository, redis)
+        images = FakeImages()
+        service = CatalogService(repository, redis, images)
 
         first = await service.list_products(None, None, False, "id", 0, 20)
         cached = await service.list_products(None, None, False, "id", 0, 20)
         assert first == cached
         assert repository.search_count == 1
+        # Photos are part of the cached entry, so a cache hit needs no photo query either.
+        assert [image.url for image in cached[0].images] == ["/catalog/images/7"]
+        assert images.query_count == 1
 
         repository.price = Decimal("4.00")
         await invalidate_catalog_cache(redis)

@@ -7,7 +7,9 @@ from app.exceptions import RecordNotFound
 from app.models.product import Product
 from app.models.seller import Seller
 from app.repository.product import CatalogSort, ProductRepository, get_product_repository
+from app.repository.product_image import ProductImageRepository, get_product_image_repository
 from app.schemas.product import CatalogProduct, ProductCard, ProductOffer
+from app.service.product_image import with_images
 from app.utils.catalog_cache import read_catalog_cache, write_catalog_cache
 
 
@@ -25,9 +27,10 @@ def _catalog_fields(product: Product, seller: Seller) -> dict:
 
 
 class CatalogService:
-    def __init__(self, products: ProductRepository, redis: Redis):
+    def __init__(self, products: ProductRepository, redis: Redis, images: ProductImageRepository):
         self.products = products
         self.redis = redis
+        self.images = images
 
     async def list_products(
         self,
@@ -51,7 +54,9 @@ class CatalogService:
         if cached is not None:
             return cached
         rows = await self.products.search_catalog(search, seller_id, in_stock_only, sort, offset, limit)
-        products = [CatalogProduct(**_catalog_fields(product, seller)) for product, seller in rows]
+        products = await with_images(
+            self.images, [CatalogProduct(**_catalog_fields(product, seller)) for product, seller in rows]
+        )
         await write_catalog_cache(self.redis, cache_params, products, revision)
         return products
 
@@ -71,11 +76,19 @@ class CatalogService:
             )
             for offer, offer_seller in await self.products.list_offers(product.product_name)
         ]
-        return ProductCard(**_catalog_fields(product, seller), offers=offers)
+        card = ProductCard(**_catalog_fields(product, seller), offers=offers)
+        return (await with_images(self.images, [card]))[0]
+
+    async def get_image(self, image_id: int) -> tuple[bytes, str]:
+        content = await self.images.get_content(image_id)
+        if content is None:
+            raise RecordNotFound("Product photo", image_id)
+        return content
 
 
 def get_catalog_service(
     request: Request,
     products: Annotated[ProductRepository, Depends(get_product_repository)],
+    images: Annotated[ProductImageRepository, Depends(get_product_image_repository)],
 ) -> CatalogService:
-    return CatalogService(products, request.app.state.redis)
+    return CatalogService(products, request.app.state.redis, images)

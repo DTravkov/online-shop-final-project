@@ -1,4 +1,5 @@
 import { t } from './i18n.js'
+import { apiFileUrl } from './api.js'
 // Выбрать значок и цвет карточки по названию товара.
 export function getProductVisual(productName) {
   let name = ''
@@ -127,6 +128,8 @@ export function getProductGallery(product) {
     serverImages = product.images.map((image) => {
       if (typeof image === 'string') return image
       if (image?.image_url) return image.image_url
+      // Фото, загруженные продавцом в Mint Market: адрес относительно API (/catalog/images/7).
+      if (image?.image_id && image?.url) return apiFileUrl(image.url)
       if (image?.url) return image.url
       return ''
     }).filter((image) => image)

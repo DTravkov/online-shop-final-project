@@ -10,6 +10,7 @@
 | `customers` | Buyer profile and delivery address | — |
 | `sellers` | Shop profile and rating | — |
 | `products` | Name, price, stock, status | → `sellers` |
+| `product_images` | Seller photos of a product (up to 6), order, file type and bytes | → `products` (deleted with the product) |
 | `cart_items` | Products in a buyer's cart | → `customers`, `products` |
 | `orders` | One checkout: total, payment status | → `customers` |
 | `order_items` | Products in an order with saved price | → `orders`, `products`, `fulfillments` |

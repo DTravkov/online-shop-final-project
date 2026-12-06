@@ -14,11 +14,19 @@ class ProductUpdate(ProductCreate):
     pass
 
 
+class ProductImageRead(BaseModel):
+    image_id: int
+    # API-relative address of the photo, for example /catalog/images/7.
+    url: str
+
+
 class ProductRead(ProductCreate):
     model_config = ConfigDict(from_attributes=True)
 
     product_id: int
     is_active: bool = True
+    # Seller photos, main photo first. Empty means the storefront shows its default picture.
+    images: list[ProductImageRead] = []
 
 
 class SellerProductCreate(BaseModel):
@@ -54,6 +62,8 @@ class CatalogProduct(BaseModel):
     seller_id: int
     store_name: str
     seller_rating: Decimal
+    # Seller photos, main photo first. Empty means the storefront shows its default picture.
+    images: list[ProductImageRead] = []
 
 
 class ProductCard(CatalogProduct):
