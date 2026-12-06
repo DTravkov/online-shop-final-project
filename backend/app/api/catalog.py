@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.repository.product import CatalogSort
 from app.schemas.product import CatalogProduct, ProductCard
@@ -26,3 +26,22 @@ async def list_catalog_products(
 @router.get("/products/{product_id}", response_model=ProductCard)
 async def get_product_card(product_id: int, service: CatalogServiceDep):
     return await service.get_product_card(product_id)
+
+
+@router.get(
+    "/images/{image_id}",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}, "description": "The photo"}},
+)
+async def get_product_image(image_id: int, service: CatalogServiceDep):
+    """A seller's product photo. Photos never change after upload, so browsers may cache them for good."""
+    data, content_type = await service.get_image(image_id)
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        },
+    )

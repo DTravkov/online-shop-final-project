@@ -1,7 +1,8 @@
 import { t } from '../i18n.js'
 import { useEffect, useState } from 'react'
-import { apiGet, apiPost, apiPatch, formatDate, formatPrice, getErrorMessage } from '../api.js'
+import { apiFileUrl, apiGet, apiPost, apiPatch, formatDate, formatPrice, getErrorMessage } from '../api.js'
 import { getProductVisual } from '../helpers.js'
+import ProductPhotoManager from '../components/ProductPhotoManager.jsx'
 import { Button, Field, Icon, ModalFrame, PageLoading, Status } from '../components/Common.jsx'
 
 // Форма добавления или изменения товара.
@@ -141,26 +142,42 @@ export default function SellerPage({ token, onCatalogChanged, showToast }) {
     setError('')
 
     try {
+      let createdProduct = null
       if (selectedProduct) {
         await apiPatch('/seller/products/' + selectedProduct.product_id, productData, token)
       } else {
-        await apiPost('/seller/products', productData, token)
+        createdProduct = await apiPost('/seller/products', productData, token)
       }
 
       await loadSellerData()
       onCatalogChanged()
-      setModalType('')
 
       if (selectedProduct) {
+        setModalType('')
         showToast(t('Товар обновлён'))
       } else {
-        showToast(t('Товар добавлен в магазин'))
+        // Сразу предлагаем добавить фото к новому товару.
+        setSelectedProduct(createdProduct)
+        setModalType('photos')
+        showToast(t('Товар добавлен. Теперь можно загрузить фото.'))
       }
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     }
 
     setBusy(false)
+  }
+
+  // Открыть окно фотографий товара.
+  function editPhotos(product) {
+    setSelectedProduct(product)
+    setModalType('photos')
+  }
+
+  // Обновить товар в списке после изменения его фотографий.
+  function photosChanged(updatedProduct) {
+    setProducts((list) => list.map((item) => (item.product_id === updatedProduct.product_id ? updatedProduct : item)))
+    onCatalogChanged()
   }
 
   // Снять товар с продажи или снова опубликовать его.
@@ -337,7 +354,11 @@ export default function SellerPage({ token, onCatalogChanged, showToast }) {
 
                 return (
                   <div className={rowClass} key={product.product_id}>
-                    <div className={'seller-product-thumb ' + visual.className}>{visual.icon}</div>
+                    <div className={'seller-product-thumb ' + visual.className}>
+                      {product.images && product.images.length > 0 ? (
+                        <img src={apiFileUrl(product.images[0].url)} alt="" />
+                      ) : visual.icon}
+                    </div>
                     <div className="seller-product-main">
                       <strong>{product.product_name}</strong>
                       <span>{t("Артикул")} #{product.product_id} · {product.stock_quantity} {t("шт.")} {t("на складе")}</span>
@@ -346,6 +367,9 @@ export default function SellerPage({ token, onCatalogChanged, showToast }) {
                     <span className={statusClass}>{statusText}</span>
                     <div className="seller-product-actions">
                       <button className="icon-action" onClick={() => editProduct(product)} title={t('Редактировать')}><Icon name="edit" /></button>
+                      <button className="text-action" onClick={() => editPhotos(product)}>
+                        {t('Фото')} · {product.images ? product.images.length : 0}
+                      </button>
                       <button className="text-action" onClick={() => changeProductStatus(product)} disabled={busy}>
                         {product.is_active ? t('Снять с продажи') : t('Опубликовать')}
                       </button>
@@ -412,6 +436,15 @@ export default function SellerPage({ token, onCatalogChanged, showToast }) {
 
       {modalType === 'product' ? (
         <ProductForm product={selectedProduct} onClose={() => setModalType('')} onSave={saveProduct} busy={busy} />
+      ) : null}
+
+      {modalType === 'photos' && selectedProduct ? (
+        <ProductPhotoManager
+          product={selectedProduct}
+          token={token}
+          onChanged={photosChanged}
+          onClose={() => setModalType('')}
+        />
       ) : null}
 
       {modalType === 'profile' ? (

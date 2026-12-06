@@ -113,6 +113,18 @@ Sellers can add/edit listings, change stock and prices, and withdraw products.
 Withdrawal removes products from the public catalog and carts while preserving
 order history. A withdrawn listing can be published again.
 
+Every product starts with a default picture chosen by the storefront from its
+name. In **Фото** next to a product, the seller can upload up to 6 photos (JPEG,
+PNG, WebP or GIF, up to 2 MB each), pick the main one, and delete photos;
+deleting all of them brings the default picture back. The backend checks the
+real file format from its first bytes, never the file name or browser type, so
+SVG and other files are refused. Photos are stored in the new `product_images`
+table, which startup creates without changing existing tables. Product
+responses (`/seller/products`, `/catalog/products`) include `images`, main photo
+first, as `{image_id, url}` with an API-relative `url` such as
+`/catalog/images/7`; the browser loads it through `/api`. Photo responses are
+cached by browsers for a year because a stored photo never changes.
+
 ## API guide
 
 Registration/login return a JWT. Protected requests use
@@ -123,13 +135,14 @@ the token. The browser stores its session in localStorage.
 | --- | --- |
 | Authentication | `POST /auth/register/customer`, `POST /auth/register/seller`, `POST /auth/login`, `GET /auth/me` |
 | Balance (all signed-in roles) | `GET /wallet`, `POST /wallet/deposit`, `GET /wallet/transactions` |
-| Catalog | `GET /catalog/products`, `GET /catalog/products/{product_id}` |
+| Catalog | `GET /catalog/products`, `GET /catalog/products/{product_id}`, `GET /catalog/images/{image_id}` |
 | Public shops | `GET /catalog/sellers/{seller_id}`, `GET /catalog/sellers/{seller_id}/reviews` |
 | Customer profile | `GET/PATCH /customer/profile`, `GET/PUT /customer/delivery-address` |
 | Cart | `GET/DELETE /customer/cart`, `POST /customer/cart/items`, `PUT/DELETE /customer/cart/items/{product_id}` |
 | Customer orders | `POST/GET /customer/orders`, `GET /customer/orders/{order_id}`, `POST .../{order_id}/pay`, `POST .../{order_id}/cancel` |
 | Own seller review | `GET/PUT/DELETE /customer/sellers/{seller_id}/review` |
 | Seller cabinet | `GET/PATCH /seller/profile`, `GET/POST /seller/products`, `GET/PATCH/DELETE /seller/products/{product_id}` |
+| Product photos | `POST /seller/products/{product_id}/images` (multipart field `file`), `POST .../images/{image_id}/main`, `DELETE .../images/{image_id}` |
 | Seller orders | `GET /seller/orders`, `GET /seller/orders/{order_id}`, `PATCH /seller/orders/{order_id}/status` |
 | Administrator | `GET /admin/analytics/summary`, `GET /admin/analytics/top-products`, `GET /admin/orders`, `GET /admin/orders/{order_id}`, `PATCH /admin/orders/{order_id}/payment-status` |
 

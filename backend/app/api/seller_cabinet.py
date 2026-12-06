@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 
 from app.schemas.order import FulfillmentStatus, OrderStatusUpdate, SellerOrderRead
 from app.schemas.product import ProductRead, SellerProductCreate, SellerProductUpdate
@@ -8,6 +8,7 @@ from app.schemas.seller import SellerProfileUpdate, SellerRead
 from app.service.auth import SellerAccount
 from app.service.seller_order import SellerOrderService, get_seller_order_service
 from app.service.seller_store import SellerStoreService, get_seller_store_service
+from app.utils.images import MAX_IMAGE_BYTES
 
 router = APIRouter(prefix="/seller", tags=["seller cabinet"])
 StoreServiceDep = Annotated[SellerStoreService, Depends(get_seller_store_service)]
@@ -63,6 +64,35 @@ async def withdraw_product(product_id: int, account: SellerAccount, service: Sto
     """Take a product off sale. It remains in order history."""
     await service.withdraw_product(account.seller_id, product_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Product photos --------------------------------------------------------------
+
+@router.post(
+    "/products/{product_id}/images", response_model=ProductRead, status_code=status.HTTP_201_CREATED,
+)
+async def upload_product_image(
+    product_id: int,
+    account: SellerAccount,
+    service: StoreServiceDep,
+    file: Annotated[UploadFile, File(description="JPEG, PNG, WebP or GIF, up to 2 MB")],
+):
+    """Add a photo, up to 6 per product. The first photo is the main one in the catalog."""
+    # Read one byte past the limit so an oversized file is rejected without reading all of it.
+    data = await file.read(MAX_IMAGE_BYTES + 1)
+    return await service.add_image(account.seller_id, product_id, data)
+
+
+@router.post("/products/{product_id}/images/{image_id}/main", response_model=ProductRead)
+async def make_main_product_image(product_id: int, image_id: int, account: SellerAccount, service: StoreServiceDep):
+    """Show this photo first in the catalog."""
+    return await service.make_main_image(account.seller_id, product_id, image_id)
+
+
+@router.delete("/products/{product_id}/images/{image_id}", response_model=ProductRead)
+async def delete_product_image(product_id: int, image_id: int, account: SellerAccount, service: StoreServiceDep):
+    """Delete a photo. Without photos the product shows the default picture again."""
+    return await service.delete_image(account.seller_id, product_id, image_id)
 
 
 # --- Orders ----------------------------------------------------------------------

@@ -25,7 +25,8 @@ and buyers can buy from several shops in one order.
 
 - **Buyers** search the catalog, add products to the cart, pay from their balance,
   track each order and leave reviews for shops.
-- **Sellers** add and edit products, change prices and stock, and update the delivery
+- **Sellers** add and edit products, upload up to 6 photos per product (otherwise the
+  product shows a default picture), change prices and stock, and update the delivery
   status of their part of an order.
 - **Admin** can see analytics, all orders and payment statuses ONLY through the API (frontend UI will be added in future).
 - **Telegram bot** sends order updates to buyers and sellers.

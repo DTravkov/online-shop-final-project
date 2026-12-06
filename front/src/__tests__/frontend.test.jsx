@@ -7,10 +7,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import App from '../App.jsx'
-import { apiDelete, apiGet, apiPost, formatDate, formatPrice, getErrorMessage } from '../api.js'
+import { apiDelete, apiFileUrl, apiGet, apiPost, formatDate, formatPrice, getErrorMessage } from '../api.js'
 import { getProductGallery, getProductVisual, getStatusName } from '../helpers.js'
 import ProductPage from '../pages/ProductPage.jsx'
 import ProductImageCarousel from '../components/ProductImageCarousel.jsx'
+import ProductPhotoManager from '../components/ProductPhotoManager.jsx'
 import ShopPage from '../pages/ShopPage.jsx'
 import { getLanguage, setLanguage, t } from '../i18n.js'
 import CartPage from '../pages/CartPage.jsx'
@@ -32,7 +33,7 @@ function mockApi(routes) {
       return new Response(JSON.stringify({ detail: `no mock for ${method} ${path}` }), { status: 404 })
     }
 
-    const body = options.body ? JSON.parse(options.body) : undefined
+    const body = options.body instanceof FormData ? options.body : options.body ? JSON.parse(options.body) : undefined
     const result = typeof handler === 'function' ? handler(body, url) : handler
 
     if (result && result.status) {
@@ -53,7 +54,7 @@ function calls(fetchMock) {
       method: options.method || 'GET',
       path: parsed.pathname.replace(/^\/api/, ''),
       params: parsed.searchParams,
-      body: options.body ? JSON.parse(options.body) : undefined,
+      body: options.body instanceof FormData ? options.body : options.body ? JSON.parse(options.body) : undefined,
       headers: options.headers || {},
     }
   })
@@ -212,7 +213,8 @@ describe('FT-05 catalog search, filter and sort', () => {
     })
 
     // Сортировка
-    await user.selectOptions(screen.getByRole('combobox'), 'price_asc')
+    // В шапке есть ещё выбор языка, поэтому ищем список сортировки по его текущему значению.
+    await user.selectOptions(screen.getByDisplayValue('Сначала новые'), 'price_asc')
     await waitFor(() => {
       const last = calls(fetchMock).filter((c) => c.path === '/catalog/products').at(-1)
       expect(last.params.get('sort')).toBe('price_asc')
@@ -583,5 +585,74 @@ describe('FT-16 product page navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Беспроводные наушники' }))
     expect(await screen.findByText('Описание товара')).toBeInTheDocument()
     expect(window.location.hash).toBe('#/products/1')
+  })
+})
+
+
+// FT-17  Seller photos from the backend replace the default (demo) picture.
+describe('FT-17 seller photos in the gallery', () => {
+  it('shows uploaded photos through the API address instead of demo photos', () => {
+    const gallery = getProductGallery({
+      product_id: 3, product_name: 'Наушники',
+      images: [{ image_id: 7, url: '/catalog/images/7' }, { image_id: 8, url: '/catalog/images/8' }],
+    })
+    expect(gallery.isDemo).toBe(false)
+    expect(gallery.images).toEqual(['/api/catalog/images/7', '/api/catalog/images/8'])
+
+    expect(apiFileUrl('/catalog/images/7')).toBe('/api/catalog/images/7')
+    expect(apiFileUrl('/api/catalog/images/7')).toBe('/api/catalog/images/7')
+    expect(apiFileUrl('https://cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg')
+    expect(apiFileUrl('')).toBe('')
+
+    render(<ProductImageCarousel product={{ ...headphones, images: [{ image_id: 7, url: '/catalog/images/7' }] }} />)
+    expect(screen.getByRole('img', { name: 'Беспроводные наушники' }).getAttribute('src')).toBe('/api/catalog/images/7')
+    expect(screen.queryByText('Демо-фото')).not.toBeInTheDocument()
+  })
+})
+
+// FT-18  Seller photo manager: upload, main photo, delete, and checks before sending.
+describe('FT-18 seller photo manager', () => {
+  it('uploads valid files only, then changes the main photo and deletes a photo', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    const lamp = { product_id: 5, product_name: 'Лампа', price: '100.00', stock_quantity: 3, is_active: true, images: [] }
+    const first = { image_id: 9, url: '/catalog/images/9' }
+    const second = { image_id: 10, url: '/catalog/images/10' }
+    const uploaded = []
+    const fetchMock = mockApi({
+      'POST /seller/products/5/images': (body) => {
+        uploaded.push(body.get('file').name)
+        return { status: 201, body: { ...lamp, images: uploaded.length === 1 ? [first] : [first, second] } }
+      },
+      'POST /seller/products/5/images/10/main': { ...lamp, images: [second, first] },
+      'DELETE /seller/products/5/images/9': { ...lamp, images: [second] },
+    })
+    const onChanged = vi.fn()
+    render(<ProductPhotoManager product={lamp} token="seller-token" onChanged={onChanged} onClose={vi.fn()} />)
+
+    expect(screen.getByText('Сейчас покупатели видят картинку по умолчанию')).toBeInTheDocument()
+    expect(screen.getByText('0 / 6')).toBeInTheDocument()
+
+    const tooBig = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' })
+    const vector = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })
+    const photo = new File(['png'], 'lamp.png', { type: 'image/png' })
+    const photo2 = new File(['jpg'], 'lamp2.jpg', { type: 'image/jpeg' })
+    await user.upload(screen.getByLabelText('Добавить фото'), [tooBig, vector, photo, photo2])
+
+    await waitFor(() => expect(screen.getByText('2 / 6')).toBeInTheDocument())
+    expect(uploaded).toEqual(['lamp.png', 'lamp2.jpg'])  // Bad files never reach the server.
+    expect(screen.getByRole('alert').textContent).toContain('big.png')
+    expect(screen.getByRole('alert').textContent).toContain('logo.svg')
+    const upload = calls(fetchMock).find((call) => call.method === 'POST')
+    expect(upload.headers.Authorization).toBe('Bearer seller-token')
+    expect(upload.headers['Content-Type']).toBeUndefined()  // The browser sets the multipart boundary.
+    expect(screen.getByAltText('Фото товара 1').getAttribute('src')).toBe('/api/catalog/images/9')
+    expect(screen.getByText('Главное')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Сделать главным' }))
+    await waitFor(() => expect(screen.getByAltText('Фото товара 1').getAttribute('src')).toBe('/api/catalog/images/10'))
+
+    await user.click(screen.getByRole('button', { name: 'Удалить фото 2' }))
+    await waitFor(() => expect(screen.getByText('1 / 6')).toBeInTheDocument())
+    expect(onChanged).toHaveBeenLastCalledWith({ ...lamp, images: [second] })
   })
 })

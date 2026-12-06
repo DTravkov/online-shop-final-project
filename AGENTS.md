@@ -118,6 +118,14 @@ FastAPI validation errors return 422. Error bodies use `detail`.
   The ledger's unique account/order/kind constraint also prevents duplicate moves.
   Wallet history protects its accounts/orders from deletion. Raw table CRUD never
   moves balances; a paid flag alone cannot create a balance refund.
+- Product photos live in `product_images` (bytes in PostgreSQL, so they work on
+  Vercel's read-only file system). Sellers upload, reorder (main photo first) and
+  delete only their own; at most 6 per product, 2 MB each, JPEG/PNG/WebP/GIF
+  detected from the bytes (`utils/images.py`). Lists read image ids only, never the
+  deferred `data` column; `GET /catalog/images/{id}` serves the bytes with
+  `nosniff` and immutable caching. Photo writes run in the product transaction so
+  the Redis catalog cache is invalidated. No photos means the frontend's default
+  picture; `front/src/api.js` `apiFileUrl` adds the `/api` prefix to photo URLs.
 - Withdrawing a product sets `is_active=False`, removes it from carts, and keeps
   order history. Money uses `Decimal`/`Numeric`; order dates require a timezone.
 - One review per customer/seller: 1-5 stars and a trimmed 1-2000 character comment.
